@@ -76,7 +76,7 @@ interface CoffeeOrderResult {
     extras: string[];
     basePrice: number;
     extrasTotal: number;
-    subtotal: number;
+    subtotalGBP: number;
     currency: string;
     total: number;
     breakdown: string;
@@ -88,48 +88,24 @@ interface CoffeeOrderResult {
 function calculateCoffeePrice(input: CoffeeOrderInput): CoffeeOrderResult {
     const { drinkType, size, extras = [], currency } = input;
 
-    // Validate drink type
-    if (!DRINK_PRICES[drinkType.toLowerCase()]) {
-        throw new Error(`Invalid drink type: ${drinkType}. Available: ${Object.keys(DRINK_PRICES).join(', ')}`);
-    }
-
-    // Validate size
-    if (!SIZE_MULTIPLIERS[size.toLowerCase()]) {
-        throw new Error(`Invalid size: ${size}. Available: ${Object.keys(SIZE_MULTIPLIERS).join(', ')}`);
-    }
-
-    // Validate currency
-    if (!EXCHANGE_RATES[currency.toLowerCase()]) {
-        throw new Error(`Invalid currency: ${currency}. Available: ${Object.keys(EXCHANGE_RATES).join(', ')}`);
-    }
-
-    // Calculate base price (drink + size adjustment)
-    const drinkBasePrice = DRINK_PRICES[drinkType.toLowerCase()];
-    const sizeMultiplier = SIZE_MULTIPLIERS[size.toLowerCase()];
+    const drinkBasePrice = DRINK_PRICES[drinkType.toLowerCase()]!;
+    const sizeMultiplier = SIZE_MULTIPLIERS[size.toLowerCase()]!;
     const basePrice = drinkBasePrice * sizeMultiplier;
 
-    // Calculate extras total
     let extrasTotal = 0;
     for (const extra of extras) {
-        const extraLower = extra.toLowerCase();
-        if (!EXTRA_PRICES[extraLower]) {
-            throw new Error(`Invalid extra: ${extra}. Available: ${Object.keys(EXTRA_PRICES).join(', ')}`);
-        }
-        extrasTotal += EXTRA_PRICES[extraLower];
+        extrasTotal += EXTRA_PRICES[extra.toLowerCase()]!;
     }
 
-    // Calculate subtotal in GBP
     const subtotalGBP = basePrice + extrasTotal;
 
-    // Convert to requested currency
-    const exchangeRate = EXCHANGE_RATES[currency.toLowerCase()];
+    const exchangeRate = EXCHANGE_RATES[currency.toLowerCase()]!;
     const total = subtotalGBP * exchangeRate;
 
-    // Create breakdown
-    const currencySymbol = CURRENCY_SYMBOLS[currency.toLowerCase()];
+    const currencySymbol = CURRENCY_SYMBOLS[currency.toLowerCase()]!;
     const breakdown = [
         `${size.charAt(0).toUpperCase() + size.slice(1)} ${drinkType}: ${currencySymbol}${(basePrice * exchangeRate).toFixed(2)}`,
-        ...extras.map(extra => `  + ${extra}: ${currencySymbol}${(EXTRA_PRICES[extra.toLowerCase()] * exchangeRate).toFixed(2)}`),
+        ...extras.map(extra => `  + ${extra}: ${currencySymbol}${(EXTRA_PRICES[extra.toLowerCase()]! * exchangeRate).toFixed(2)}`),
         `Total: ${currencySymbol}${total.toFixed(2)}`
     ].join('\n');
 
@@ -139,7 +115,7 @@ function calculateCoffeePrice(input: CoffeeOrderInput): CoffeeOrderResult {
         extras,
         basePrice: parseFloat((basePrice * exchangeRate).toFixed(2)),
         extrasTotal: parseFloat((extrasTotal * exchangeRate).toFixed(2)),
-        subtotal: parseFloat((subtotalGBP * exchangeRate).toFixed(2)),
+        subtotalGBP: parseFloat(subtotalGBP.toFixed(2)),
         currency,
         total: parseFloat(total.toFixed(2)),
         breakdown
@@ -159,20 +135,21 @@ export function createCoffeeMcpServer(): McpServer {
         version: '1.0.0'
     });
 
-    // Register the calculate_coffee_price tool
-    server.tool(
+    server.registerTool(
         'calculate_coffee_price',
-        'Calculate price for custom coffee orders. Supports different drink types (latte, cappuccino, americano, mocha), sizes (small, medium, large), extras (oat milk, almond milk, vanilla syrup), and currencies (pounds, dollars, euros).',
         {
-            drinkType: z.enum(['latte', 'cappuccino', 'americano', 'mocha'])
-                .describe('Type of coffee drink'),
-            size: z.enum(['small', 'medium', 'large'])
-                .describe('Size of the drink'),
-            extras: z.array(z.enum(['oat milk', 'almond milk', 'vanilla syrup']))
-                .optional()
-                .describe('Optional extras to add to the drink'),
-            currency: z.enum(['pounds', 'dollars', 'euros'])
-                .describe('Currency for the price (pounds/GBP, dollars/USD, euros/EUR)')
+            description: 'Calculate price for custom coffee orders. Supports different drink types (latte, cappuccino, americano, mocha), sizes (small, medium, large), extras (oat milk, almond milk, vanilla syrup), and currencies (pounds, dollars, euros).',
+            inputSchema: {
+                drinkType: z.enum(['latte', 'cappuccino', 'americano', 'mocha'])
+                    .describe('Type of coffee drink'),
+                size: z.enum(['small', 'medium', 'large'])
+                    .describe('Size of the drink'),
+                extras: z.array(z.enum(['oat milk', 'almond milk', 'vanilla syrup']))
+                    .optional()
+                    .describe('Optional extras to add to the drink'),
+                currency: z.enum(['pounds', 'dollars', 'euros'])
+                    .describe('Currency for the price (pounds/GBP, dollars/USD, euros/EUR)')
+            }
         },
         async ({ drinkType, size, extras, currency }) => {
             try {
